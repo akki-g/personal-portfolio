@@ -145,12 +145,17 @@ class AccessControlTests(TestCase):
 
 
 def _http():
-    """The HTTP library the installed OpenAI SDK is built on (httpx2 in 3.x, httpx before)."""
+    """The HTTP library the installed Anthropic SDK is built on (httpx2 in 1.x and later, httpx before)."""
     try:
         import httpx2 as http
     except ImportError:
         import httpx as http
     return http
+
+
+def _reply(text, stop_reason='end_turn'):
+    """A stand-in for a Messages API response holding one text block."""
+    return mock.Mock(stop_reason=stop_reason, content=[mock.Mock(type='text', text=text)])
 
 
 class ChatTests(TestCase):
@@ -161,7 +166,7 @@ class ChatTests(TestCase):
         self.client_api = APIClient()
         Project.objects.create(title='CitePilot', monthyr='Jun 2026', short_desc='Research writing tool.', technologies='FastAPI')
         self.llm = mock.Mock()
-        self.llm.responses.create.return_value = mock.Mock(output_text='CitePilot uses FastAPI.')
+        self.llm.messages.create.return_value = _reply('CitePilot uses FastAPI.')
         patcher = mock.patch('api.chat._get_client', return_value=self.llm)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -176,11 +181,11 @@ class ChatTests(TestCase):
         response = self.ask([{'role': 'user', 'content': 'What is CitePilot?'}])
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {'reply': 'CitePilot uses FastAPI.'})
-        kwargs = self.llm.responses.create.call_args.kwargs
-        system_text = kwargs['instructions']
+        kwargs = self.llm.messages.create.call_args.kwargs
+        system_text = kwargs['system'][0]['text']
         self.assertIn('portfolio website', system_text)
         self.assertIn('CitePilot (Jun 2026)', system_text)  # live DB facts
-        self.assertEqual(kwargs['input'], [{'role': 'user', 'content': 'What is CitePilot?'}])
+        self.assertEqual(kwargs['messages'], [{'role': 'user', 'content': 'What is CitePilot?'}])
 
     def test_rejects_malformed_conversations(self):
         bad = [
@@ -192,7 +197,7 @@ class ChatTests(TestCase):
         ]
         for messages in bad:
             self.assertEqual(self.ask(messages).status_code, 400, messages)
-        self.llm.responses.create.assert_not_called()
+        self.llm.messages.create.assert_not_called()
 
     def test_keeps_only_recent_turns(self):
         turns = []
@@ -200,31 +205,44 @@ class ChatTests(TestCase):
             turns += [{'role': 'user', 'content': f'q{i}'}, {'role': 'assistant', 'content': f'a{i}'}]
         turns.append({'role': 'user', 'content': 'latest'})
         self.assertEqual(self.ask(turns).status_code, 200)
-        sent = self.llm.responses.create.call_args.kwargs['input']
+        sent = self.llm.messages.create.call_args.kwargs['messages']
         self.assertLessEqual(len(sent), 12)
         self.assertEqual(sent[0]['role'], 'user')
         self.assertEqual(sent[-1]['content'], 'latest')
 
     def test_empty_output_gets_a_polite_reply(self):
-        self.llm.responses.create.return_value = mock.Mock(output_text='')
+        self.llm.messages.create.return_value = _reply('')
+        self.assertIn("can't help", self.ask([{'role': 'user', 'content': 'hi'}]).json()['reply'])
+
+    def test_refusal_gets_a_polite_reply(self):
+        self.llm.messages.create.return_value = _reply('partial text', stop_reason='refusal')
         self.assertIn("can't help", self.ask([{'role': 'user', 'content': 'hi'}]).json()['reply'])
 
     def test_api_errors_do_not_leak_details(self):
-        import openai
-        request = _http().Request('POST', 'https://api.openai.com/v1/responses')
-        self.llm.responses.create.side_effect = openai.APIConnectionError(request=request)
+        import anthropic
+        request = _http().Request('POST', 'https://api.anthropic.com/v1/messages')
+        self.llm.messages.create.side_effect = anthropic.APIConnectionError(request=request)
         response = self.ask([{'role': 'user', 'content': 'hi'}])
         self.assertEqual(response.status_code, 503)
         self.assertEqual(set(response.json()), {'error'})
 
-    def test_out_of_credits_returns_503(self):
-        import openai
+    def test_rate_limit_returns_503(self):
+        import anthropic
         http = _http()
-        response = http.Response(429, request=http.Request('POST', 'https://api.openai.com/v1/responses'))
-        self.llm.responses.create.side_effect = openai.RateLimitError('no credits', response=response, body=None)
+        response = http.Response(429, request=http.Request('POST', 'https://api.anthropic.com/v1/messages'))
+        self.llm.messages.create.side_effect = anthropic.RateLimitError('slow down', response=response, body=None)
         reply = self.ask([{'role': 'user', 'content': 'hi'}])
         self.assertEqual(reply.status_code, 503)
         self.assertIn('unavailable', reply.json()['error'])
+
+    def test_bad_key_or_no_credits_returns_502(self):
+        import anthropic
+        http = _http()
+        response = http.Response(401, request=http.Request('POST', 'https://api.anthropic.com/v1/messages'))
+        self.llm.messages.create.side_effect = anthropic.AuthenticationError('bad key', response=response, body=None)
+        reply = self.ask([{'role': 'user', 'content': 'hi'}])
+        self.assertEqual(reply.status_code, 502)
+        self.assertEqual(set(reply.json()), {'error'})
 
     def test_unconfigured_key_returns_503(self):
         with mock.patch('api.chat._get_client', return_value=None):

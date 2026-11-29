@@ -8,5 +8,5 @@ python-dotenv
 paramiko
 djangorestframework-simplejwt
 cryptography
-openai>=2.0
+anthropic>=2.0
 whitenoise
