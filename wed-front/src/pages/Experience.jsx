@@ -105,6 +105,7 @@ function Experience() {
         <Link className="name" to="/">Akshat Guduru</Link>
         <nav aria-label="Main">
           <Link className="hide-sm" to="/">Home</Link>
+          <a href={links.lab}>Lab</a>
           <External href={resume}>Résumé</External>
           <a href={`mailto:${links.email}`}>Email</a>
         </nav>

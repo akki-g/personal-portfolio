@@ -4,12 +4,18 @@ export const links = {
   email: 'akshat.guduru@gmail.com',
   github: 'https://github.com/akki-g',
   linkedin: 'https://www.linkedin.com/in/akshat-guduru-72b888290',
+  // Homelab site. Used by the "Lab" nav item and the linked word in the headline.
+  lab: 'https://lab.its-akki.com/',
   // Fallback if the API can't be reached; normally replaced by the résumé uploaded in Django admin.
   resume: 'https://api.its-akki.com/media/files/AkshatGuduru_Resume.pdf',
 };
 
-export const headline =
-  "I'm Akshat, a computer science and statistics student at UCF. I do reinforcement learning research and build software on the side.";
+// Reads as one sentence: before + link.text + after. The linked word goes to the lab page.
+export const headline = {
+  before: "I'm Akshat, a computer science and statistics student at UCF. I do reinforcement learning ",
+  link: { text: 'research', href: links.lab },
+  after: ' and build software on the side.',
+};
 
 export const facts = [
   { label: 'Now', text: 'Research at three UCF labs: racing cars, power grids, multi-agent RL.' },

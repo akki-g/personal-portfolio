@@ -46,6 +46,7 @@ function Home() {
         <a className="name" href="/">Akshat Guduru</a>
         <nav aria-label="Main">
           <Link to="/experience">Experience</Link>
+          <a href={links.lab}>Lab</a>
           {/* On phones, Résumé and Email live in the Contact tab. */}
           <External className="hide-sm" href={resume}>Résumé</External>
           <a className="hide-sm" href={mailto}>Email</a>
@@ -55,7 +56,11 @@ function Home() {
       <main>
         <div className={panel('about')}>
           <section className="grid hero">
-            <h1>{headline}</h1>
+            <h1>
+              {headline.before}
+              <a className="headline-link" href={headline.link.href}>{headline.link.text}</a>
+              {headline.after}
+            </h1>
           </section>
 
           <section className="grid facts" aria-label="About">

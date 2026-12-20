@@ -9,6 +9,27 @@
   letter-spacing: -0.025em;
 }
 
+/* The linked word in the headline: same type as the rest of the line, with a quiet underline
+   that turns solid on hover and focus. */
+.site .hero h1 a.headline-link {
+  text-decoration-line: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.14em;
+  text-decoration-color: rgba(233, 237, 244, 0.45);
+  transition: text-decoration-color 0.15s ease;
+}
+
+.site .hero h1 a.headline-link:hover,
+.site .hero h1 a.headline-link:focus-visible {
+  text-decoration-color: currentColor;
+}
+
+.site .hero h1 a.headline-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
 /* Portrait + facts */
 .facts {
   align-items: end;
